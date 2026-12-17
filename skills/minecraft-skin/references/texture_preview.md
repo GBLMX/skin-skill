@@ -16,6 +16,12 @@
 from pathlib import Path
 from PIL import Image
 
+def _alpha_paste(dst, src, pos):
+    layer = Image.new("RGBA", dst.size, (0, 0, 0, 0))
+    layer.paste(src, pos)
+    dst.paste(Image.alpha_composite(dst, layer), (0, 0))
+
+
 def contact_sheet(paths, cols=8, cell=64, pad=8, bg=(24, 24, 28, 255)):
     """把一批贴图放大拼成一张联络表,按文件名排序。"""
     paths = sorted(Path(p) for p in paths)
@@ -25,8 +31,8 @@ def contact_sheet(paths, cols=8, cell=64, pad=8, bg=(24, 24, 28, 255)):
                                rows * (cell + pad) + pad), bg)
     for i, p in enumerate(paths):
         img = Image.open(p).convert("RGBA").resize((cell, cell), Image.NEAREST)
-        sheet.alpha_composite(img, (pad + (i % cols) * (cell + pad),
-                                    pad + (i // cols) * (cell + pad)))
+        _alpha_paste(sheet, img, (pad + (i % cols) * (cell + pad),
+                                  pad + (i // cols) * (cell + pad)))
     return sheet, [p.name for p in paths]
 ```
 
@@ -53,7 +59,7 @@ def _paste_quad(canvas, tex, tl, tr, bl, br):
     mapped = tex.transform((mxx - mnx, mxy - mny), Image.AFFINE,
                            (a, b, a * mnx + b * mny + c,
                             d, e, d * mnx + e * mny + f), Image.NEAREST)
-    canvas.alpha_composite(mapped, (mnx, mny))
+    _alpha_paste(canvas, mapped, (mnx, mny))  # 复用上面的 helper
 ```
 
 完整可跑版本(含坐标摆放、两侧明暗、自检输出):`examples/texture_preview.py`

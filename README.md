@@ -1,14 +1,17 @@
 # mc-skin
 
-Programmatic Minecraft player skin and texture generation for Python.
+Programmatic Minecraft skin, texture, and material development for Python and
+the CLI.
 
-Create, paint, shade, and 3D-render Minecraft skins with a clean, dependency-light
-API. Full double-layer (hat/jacket/sleeve/pants) and Steve/Alex model support,
-realistic shading (gradient + cylindrical lighting + Perlin/fabric grain), a
-material system, patterns, preset templates, reference-image color sampling, and
-orthographic 3D rendering with body poses. The same painting primitives also draw
-everything that is *not* a skin — block sheets, item icons, capes, armor layers
-(see [Generic textures](#generic-textures)).
+Create, paint, shade, and 3D-render Minecraft skins and textures with a clean,
+dependency-light API. Full double-layer (hat/jacket/sleeve/pants) and
+Steve/Alex model support, realistic shading (gradient + cylindrical lighting +
+Perlin/fabric grain), a material system, patterns, composable two-layer
+templates and whole-character presets, perceptual color mixing and ramps,
+local vanilla texture color measurement, reference-image color sampling,
+resource-pack generation, and orthographic 3D rendering with body poses. The
+same painting primitives also draw everything that is *not* a skin — block
+sheets, item icons, capes, armor layers (see [Generic textures](#generic-textures)).
 
 ## Install
 
@@ -35,6 +38,7 @@ mc-skin paint skin.png --part head --layer base --color 240,190,150
 mc-skin shading skin.png --part body --color 120,20,25 --style combined --noise
 mc-skin material skin.png --part body --material leather
 mc-skin template knight -o knight.png
+mc-skin template hair_long -o hair.png --size 128 --model alex
 mc-skin harmonize skin.png --reference cape.png
 mc-skin render skin.png --outdir previews
 mc-skin pose skin.png --pose walking
@@ -44,6 +48,8 @@ mc-skin gamedata style sculk
 mc-skin gamedata theme sculk
 mc-skin gamedata formats
 mc-skin gamedata spec grass_block
+mc-skin sample reference.png --colors 6
+mc-skin sample pack.zip --texture block/stone --weights --sort luminance
 mc-skin texture sculk_sensor --color 42,77,74 -o out --scale 8
 mc-skin texture echo_shard --color '#29dfeb' --shape shard --glow
 mc-skin texture --family sculk --color 42,77,74 -o out/sculk
@@ -52,10 +58,14 @@ mc-skin texture --family sculk --color 42,77,74 --pack sculk-pack.zip
 
 Run `mc-skin --help` for every subcommand and option.
 
+`mc-skin render` writes `flat.png`, `iso_front.png`, `iso_back.png`,
+`render_3d.png`, plus the 8-view `turnaround.png` and its `views.json`
+manifest (fixed angles, framing, bbox/clipping, per-view stats and drawn faces).
+
 ## Python API
 
 ```python
-from skinlib import Skin, apply_shading, apply_material, render_3d
+from skinlib import Skin, apply_shading, apply_material, render_3d, save_turnaround
 
 s = Skin(size=64, model="steve")               # or "alex"
 apply_shading(s, "head", (240, 190, 150, 255), "base", style="combined")
@@ -64,6 +74,7 @@ apply_material(s, "head", "glow_crystal", color=(120, 60, 160, 255))
 s.save("skin.png")
 
 render_3d(s, pose="walking").save("preview.png")
+save_turnaround(s, "previews")           # turnaround.png + views.json (split=True: views/*.png)
 ```
 
 ### Materials
@@ -141,6 +152,81 @@ recipe = {
 }
 generate_from_recipe(recipe)
 ```
+
+### Composable skin templates
+
+Templates are named partial-skin painters, not full characters. Built-in
+`SKIN_TEMPLATES` cover two-layer hair (`hair_short`, `hair_long`,
+`hair_ponytail`, `hair_spiky`; params `color`, `light`, `dark`), outfits
+(`outfit_tunic`, `outfit_robe`, `outfit_armor`, `outfit_hoodie`; params
+`color`, `trim`) and overlay accessories (`accessory_belt`, `accessory_scarf`;
+params `color`, `accent`). Defaults come from the palettes; explicit params
+override them.
+
+```python
+from skinlib import (
+    Skin, SKIN_TEMPLATES, Template, apply_template, compose_templates,
+    template_from_skin,
+)
+
+base = Skin(size=128, model="alex")
+skin = compose_templates(
+    [
+        ("hair_long", {"color": (120, 70, 30, 255)}),
+        "outfit_tunic",
+        "accessory_belt",
+    ],
+    base=base, model="alex", size=128,
+)
+# base is cloned, never mutated; without base, model/size build a blank skin.
+
+apply_template(skin, "accessory_scarf", color=(180, 30, 40, 255))  # in place
+```
+
+Composition is ordered: later templates overwrite only the pixels they draw;
+transparent pixels are a no-op, base and overlay are independent layers, and
+semi-transparent pixels are alpha-blended. `specs` may contain a name, a
+`Template`, or `(name_or_template, params_dict)`.
+
+A custom `Template` is a dataclass with `name`, `kind`, `description`, `parts`,
+`layers`, `params`, and `draw(skin, **params)`:
+
+```python
+def draw_stripe(skin, color=(200, 40, 40, 255)):
+    for u in range(4):
+        skin.pixel("body", "overlay", "front", u + 2, 4, color)
+    return skin
+
+stripe = Template(
+    name="chest_stripe",
+    kind="custom",
+    description="Red stripe across the body front.",
+    parts=("body",),
+    layers=("overlay",),
+    params=("color",),
+    draw=draw_stripe,
+)
+```
+
+`template_from_skin` snapshots selected `parts`/`layers`/`faces` from an
+existing skin as a transparent-pixel-free template:
+
+```python
+snapshot = template_from_skin(
+    skin, "saved_head", kind="hair", parts=("head",),
+    layers=("base", "overlay"),
+)
+# Applying requires the target size and model to match the source skin.
+combined = compose_templates(
+    [snapshot, "outfit_tunic"],
+    base=Skin(size=skin.size, model=skin.model),
+)
+```
+
+Snapshot templates raise `ValueError` on a size/model mismatch. Whole-character
+presets (`knight`, `villager`, ...) remain available through `TEMPLATES` and
+`build_template()`. CLI:
+`mc-skin template hair_long -o hair.png --size 128 --model alex`.
 
 ### Generic textures
 
@@ -282,6 +368,111 @@ Everything is cached per `(edition, version)`, and `G.dataset(kind)` / `G.raw()`
 expose the untransformed datasets (`recipes`, `protocol`, `sounds`, …). Both
 editions work: `G.styles("1.21.70", "bedrock")`.
 
+### Vanilla texture colors
+
+Extract measured colors from vanilla textures you already have locally —
+nothing is bundled or downloaded. `extract_texture_colors(source, texture=None,
+n=8, *, quantize=False, alpha_min=128, sort="frequency", weights=False,
+edition="java", version=None, namespace="minecraft")` returns `list[Color]`
+(or `(Color, weight)` pairs with `weights=True`). `texture_stats()` returns a
+`TextureStats` with `colors`, `weights`, `average`, `opaque_pixels`, and
+`size`, and `VanillaAssets.open(...)` is a reusable context manager for
+`.texture(name)` (an RGBA image copy), `.colors(...)`, and `.stats(...)`.
+
+Supported sources:
+
+- direct PNG path or `PIL.Image` (`texture=None`; omit `texture`);
+- Java client jar / resource-pack zip or extracted resource-pack directory:
+  `assets/<namespace>/textures/<resource>.png` (`namespace="minecraft"` by
+  default; accepts `block/stone`, `minecraft:block/stone`,
+  `textures/block/stone`, or an explicit `assets/...` path);
+- PrismarineJS `minecraft-assets` checkout: `data/<version>/blocks|items/*.png`
+  (pass the checkout root with `version="1.21.6"`, or a version directory);
+- Bedrock resource pack zip/directory with `edition="bedrock"`:
+  `textures/blocks/...` and `textures/items/...` (`blocks/dirt`,
+  `textures/blocks/dirt.png`, ...).
+
+```python
+from skinlib import VanillaAssets, extract_texture_colors, texture_stats
+
+palette = extract_texture_colors(
+    "pack.zip", "block/stone", 6, sort="luminance", weights=True,
+)
+stats = texture_stats("pack.zip", "block/stone")
+stats.average, stats.opaque_pixels, stats.size
+
+with VanillaAssets.open("client.jar") as assets:
+    img = assets.texture("block/grass_block_top")
+    colors = assets.colors("block/grass_block_top", 4)
+
+extract_texture_colors("reference.png")                  # direct PNG/PIL
+extract_texture_colors("bedrock_pack", "blocks/dirt", edition="bedrock")
+extract_texture_colors(
+    "minecraft-assets", "block/stone", version="1.21.6",
+)
+```
+
+`texture` is a **texture resource name or relative path, not a block ID**.
+`grass_block` is rejected with a hint; use `block/grass_block_top` or
+`block/grass_block_side`. Resolving block IDs to their model faces is out of
+scope (a `gamedata`/model-layer concern, not color measurement).
+
+Measurement options: `quantize=False` keeps exact pixel-art colors, while
+`quantize=True` bins colors for noisy or large images; `alpha_min=128` is an
+inclusive cutoff (pixels below it are ignored; all returned colors are opaque);
+`sort="frequency"` (default) or `"luminance"` (dark → light, perceptual Oklab
+lightness); `weights=True` pairs each color with its fraction of qualifying
+pixels. An all-transparent texture returns no colors and `average is None`.
+Missing textures raise `FileNotFoundError` listing candidate paths; block IDs,
+path traversal, and corrupt archives raise `ValueError`.
+
+CLI: `mc-skin sample pack.zip --texture block/stone --weights --sort luminance`
+(plus `--colors`, `--quantize`, `--edition`, `--version`, `--namespace`).
+
+### Color mixing & ramps
+
+Legacy `mix()` and `gradient()` stay in sRGB by default, returning clamped RGBA
+4-tuples with linearly interpolated alpha. Pass an explicit color space with
+`space="rgb"|"hsl"|"oklab"|"lab"`; there is no hidden `auto` heuristic.
+`ramp()` is the automatic two-color gradient entry point (Oklab by default),
+and `gradient_stops()` handles multiple stops.
+
+```python
+from skinlib import (
+    mix, ramp, gradient_stops, gradient,
+    rgb_to_oklab, oklab_to_rgb, rgb_to_hsl, hsl_to_rgb,
+)
+
+mix((255, 0, 0, 255), (0, 0, 255, 255), 0.5)                 # legacy RGB
+mix((255, 0, 0, 255), (0, 0, 255, 255), 0.5, space="oklab")
+
+ramp((30, 20, 20, 255), (240, 210, 150, 255), 5)             # Oklab default
+ramp((30, 20, 20, 255), (240, 210, 150, 255), 5, hue_shift=18)
+gradient_stops(
+    [(20, 20, 40, 255), (180, 40, 60, 255), (250, 220, 120, 255)], 7,
+)
+
+rgb_to_oklab((200, 80, 40, 255))     # (L, a, b, alpha), Oklab D65
+oklab_to_rgb(rgb_to_oklab((200, 80, 40, 255)))
+rgb_to_hsl((200, 80, 40, 255))       # (h, s, l, alpha), h in [0, 360)
+hsl_to_rgb(rgb_to_hsl((200, 80, 40, 255)))
+```
+
+Guarantees:
+
+- `mix(..., t)` clamps `t` to `[0, 1]`; alpha interpolates linearly and the
+  result is clamped. `space="hsl"` takes the shortest hue arc; `"lab"` reuses
+  the CIELAB conversion from `harmonize`.
+- `ramp(c1, c2, steps, *, space="oklab", hue_shift=0.0)` keeps endpoints
+  exactly `c1` and `c2`; `steps <= 1` returns `[c1]`. `hue_shift` is in
+  degrees and rotates intermediate HSL hues with a `sin(pi * u)` weight, so
+  endpoints stay unchanged. No randomness or jitter is added.
+- `gradient_stops(stops, steps, *, space="oklab")` requires at least two RGBA
+  stops, spaces stops evenly, preserves endpoints exactly, and returns
+  `[stops[0]]` for `steps <= 1`.
+- `gradient()` and `palette()` keep RGB default behavior while accepting
+  `space=...`; Oklab and HSL round-trip within 8-bit quantization error.
+
 ### Matching a reference
 
 `harmonize` moves one texture's colors into another's family -- a skin onto its
@@ -321,13 +512,24 @@ CLI: `mc-skin harmonize skin.png --reference cape.png` (plus `--mode`,
 
 - **Shading styles**: `flat`, `vertical`, `cylindrical`, `combined`, `artistic`
 - **Patterns**: `stripes`, `checker`, `camouflage`, `border_trim`
-- **Templates**: `knight`, `villager`, `astronaut`, `noob`, `herobrine`, `medieval_knight`
+- **Templates**: whole-character `knight`, `villager`, `astronaut`, `noob`,
+  `herobrine`, `medieval_knight` (`TEMPLATES`, `build_template()`) and
+  composable partials `SKIN_TEMPLATES` — see
+  [Composable skin templates](#composable-skin-templates)
 - **Style profiles**: `apply_style(skin, part, color, "metal"|"mottled"|"minimal"|"clean"|"leathery")`
 - **Features**: `face()`, `hair()`, `band()`, 3D decoration
 - **Sampling**: `sample_palette("ref.png", 6)` to match a reference image
 - **Matching**: `harmonize()`, `color_difference()`, `region_mask()` — see
   [Matching a reference](#matching-a-reference)
+- **Colors**: `mix(space=...)`, `ramp()`, `gradient_stops()`,
+  `rgb_to_oklab()`/`oklab_to_rgb()`, `rgb_to_hsl()`/`hsl_to_rgb()` — see
+  [Color mixing & ramps](#color-mixing--ramps)
+- **Vanilla texture colors**: `extract_texture_colors()`, `texture_stats()`,
+  `VanillaAssets` — see [Vanilla texture colors](#vanilla-texture-colors)
 - **Poses**: `natural`, `walking`, `sitting`, `crouching`, `jumping`, `aiming`
+- **Turnaround & manifest**: `render_turnaround()`, `turnaround_manifest()`,
+  `save_turnaround()` — fixed 8-view `turnaround.png` + `views.json` with
+  per-view yaw/pitch, bbox/clipping, opaque pixels and drawn faces
 - **Textures**: `block()`, `icon()`, `Texture`, `from_spec()`, `generate()` —
   non-skin sheets on the same primitives, see [Generic textures](#generic-textures)
 - **Packs**: `build_pack()`, `pack_format()`, `pack_meta()` — a loadable resource
@@ -335,8 +537,9 @@ CLI: `mc-skin harmonize skin.png --reference cape.png` (plus `--mode`,
 - **Loading**: legacy 64×32 auto-converts to 64×64; Mojang matte (solid-color
   transparency keyed on the top-left pixel) is auto-stripped on load
 
-See the full public API in `skinlib/__init__.py`, and `examples/` for a complete
-character built with the shading API.
+See the full public API in `skinlib/__init__.py`; complete runnable character
+scripts live under `skills/minecraft-skin/examples/` (legacy reference
+material, not required at runtime).
 
 ## License
 

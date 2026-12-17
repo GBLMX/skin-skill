@@ -39,7 +39,10 @@ from .shading import apply_shading, outline, STYLE_PROFILES, SHADING_STYLES
 from .patterns import apply_pattern, PATTERNS
 from .sampling import sample_palette
 from .render import save_previews, render_3d
-from .templates import build_template, TEMPLATES
+from .templates import (
+    build_template, TEMPLATES, SKIN_TEMPLATES, apply_template,
+)
+from .vanilla import extract_texture_colors
 from .palette import all_palettes
 from .validate import validate_report
 from .poses import POSES
@@ -134,7 +137,12 @@ def _cmd_pattern(a):
 
 
 def _cmd_template(a):
-    build_template(a.name).save(a.output)
+    if a.name in TEMPLATES:
+        s = build_template(a.name)
+    else:
+        s = Skin(size=a.size, model=a.model)
+        apply_template(s, a.name)
+    s.save(a.output)
     print(f"template {a.name} -> {a.output}")
 
 
@@ -195,6 +203,26 @@ def _cmd_open(a):
 
 
 def _cmd_sample(a):
+    if a.texture is not None:
+        colors = extract_texture_colors(
+            a.input, a.texture, a.colors,
+            quantize=a.quantize, sort=a.sort, weights=a.weights,
+            edition=a.edition, version=a.version, namespace=a.namespace,
+        )
+        print(f"palette from {a.input} [{a.texture}]:")
+        if a.weights:
+            for i, (c, w) in enumerate(colors):
+                print(f"  {i}: #{c[0]:02x}{c[1]:02x}{c[2]:02x}  "
+                      f"RGB{c[:3]}  {w * 100:.1f}%")
+        else:
+            for i, c in enumerate(colors):
+                print(f"  {i}: #{c[0]:02x}{c[1]:02x}{c[2]:02x}  RGB{c[:3]}")
+        return
+    if Path(a.input).suffix.lower() in (".jar", ".zip", ".apk"):
+        raise SystemExit(
+            "archive/resource-pack sources require --texture NAME "
+            "(e.g. --texture block/stone)"
+        )
     colors = sample_palette(a.input, a.colors)
     print(f"palette from {a.input}:")
     for i, c in enumerate(colors):
@@ -204,7 +232,7 @@ def _cmd_sample(a):
 def _cmd_render(a):
     s = load(a.input, model=a.model)
     save_previews(s, a.outdir, scale=a.scale)
-    print(f"previews -> {a.outdir}/ (flat.png, iso_front/back.png, render_3d.png)")
+    print(f"previews -> {a.outdir}/ (flat.png, iso_front/back.png, render_3d.png, turnaround.png, views.json)")
 
 
 def _cmd_info(a):
@@ -563,8 +591,11 @@ def build_parser():
     pt.add_argument("--model", choices=("steve", "alex", "auto"), default="auto")
     pt.set_defaults(func=_cmd_pattern)
 
-    t = sub.add_parser("template"); t.add_argument("name", choices=sorted(TEMPLATES))
+    t = sub.add_parser("template")
+    t.add_argument("name", choices=sorted(set(TEMPLATES) | set(SKIN_TEMPLATES)))
     t.add_argument("-o", "--output", default="skin.png")
+    t.add_argument("--size", type=int, choices=(64, 128), default=64)
+    t.add_argument("--model", choices=("steve", "alex"), default="steve")
     t.set_defaults(func=_cmd_template)
 
     dec = sub.add_parser("decorate"); dec.add_argument("input")
@@ -616,6 +647,16 @@ def build_parser():
 
     sm = sub.add_parser("sample"); sm.add_argument("input")
     sm.add_argument("--colors", type=int, default=6)
+    sm.add_argument("--texture", default=None,
+                    help="texture resource name (e.g. block/stone) for "
+                         "jar/zip/resource-pack/minecraft-assets sources")
+    sm.add_argument("--edition", choices=("java", "bedrock"), default="java")
+    sm.add_argument("--version", default=None)
+    sm.add_argument("--namespace", default="minecraft")
+    sm.add_argument("--quantize", action="store_true")
+    sm.add_argument("--sort", choices=("frequency", "luminance"),
+                    default="frequency")
+    sm.add_argument("--weights", action="store_true")
     sm.set_defaults(func=_cmd_sample)
 
     r = sub.add_parser("render"); r.add_argument("input")

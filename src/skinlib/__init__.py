@@ -34,6 +34,12 @@ from .colors import (
     gray,
     blend,
     gradient,
+    gradient_stops,
+    ramp,
+    rgb_to_hsl,
+    hsl_to_rgb,
+    rgb_to_oklab,
+    oklab_to_rgb,
     parse_color,
 )
 from .shading import (
@@ -62,11 +68,33 @@ from .patterns import (
     camouflage,
 )
 from .sampling import sample_palette, dominant_colors, palette_of_image
-from .render import render_3d, render_flat, render_isometric
+from .vanilla import (
+    TextureStats,
+    VanillaAssets,
+    extract_texture_colors,
+    texture_stats,
+)
+from .render import (
+    render_3d,
+    render_flat,
+    render_isometric,
+    render_turnaround,
+    turnaround_manifest,
+    save_turnaround,
+    TURNAROUND_VIEWS,
+)
 from .palette import SKIN_TONES, HAIR_COLORS, CLOTHING, ENERGY, all_palettes
 from .poses import POSES, get_pose, PartPose
 from .validate import validate, validate_report
-from .templates import build_template, TEMPLATES
+from .templates import (
+    build_template,
+    TEMPLATES,
+    Template,
+    SKIN_TEMPLATES,
+    apply_template,
+    compose_templates,
+    template_from_skin,
+)
 from .materials import (
     Material,
     MATERIALS,
@@ -113,7 +141,8 @@ __all__ = [
     "PARTS", "LAYERS", "FACES",
     "SteveLayout", "make_layout", "legacy_to_modern", "detect_model",
     "strip_matte", "create", "load", "parse_color",
-    "mix", "shade", "gray", "blend", "gradient",
+    "mix", "shade", "gray", "blend", "gradient", "gradient_stops", "ramp",
+    "rgb_to_hsl", "hsl_to_rgb", "rgb_to_oklab", "oklab_to_rgb",
     "apply_shading", "apply_style", "apply_fade", "STYLE_PROFILES", "SHADING_STYLES", "cylindrical", "vertical_gradient", "combined",
     "fabric_noise", "outline",
     "artistic",
@@ -122,9 +151,13 @@ __all__ = [
     "face", "hair", "band",
     "apply_pattern", "PATTERNS", "stripes", "checker", "camouflage",
     "sample_palette", "dominant_colors", "palette_of_image",
+    "TextureStats", "VanillaAssets", "extract_texture_colors", "texture_stats",
     "render_3d", "render_flat", "render_isometric",
+    "render_turnaround", "turnaround_manifest", "save_turnaround", "TURNAROUND_VIEWS",
     "SKIN_TONES", "HAIR_COLORS", "CLOTHING", "ENERGY", "all_palettes",
     "build_template", "TEMPLATES",
+    "Template", "SKIN_TEMPLATES", "apply_template", "compose_templates",
+    "template_from_skin",
     "POSES", "get_pose", "PartPose",
     "validate", "validate_report",
     "Material", "MATERIALS", "apply_material",
@@ -139,4 +172,4 @@ __all__ = [
     "gamedata",
 ]
 
-__version__ = "3.5.0"
+__version__ = "3.6.0"

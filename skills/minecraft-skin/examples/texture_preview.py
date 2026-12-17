@@ -24,6 +24,13 @@ from PIL import Image, ImageEnhance
 WEST_SHADE = 0.72
 
 
+def _alpha_paste(dst, src, pos):
+    """Composite src onto dst at pos (module-level alpha_composite: Pillow 9.0)."""
+    layer = Image.new("RGBA", dst.size, (0, 0, 0, 0))
+    layer.paste(src, pos)
+    dst.paste(Image.alpha_composite(dst, layer), (0, 0))
+
+
 def contact_sheet(paths, cols: int = 8, cell: int = 64, pad: int = 8,
                   bg=(24, 24, 28, 255)):
     """Tile a batch of textures, nearest-neighbour upscaled, in name order."""
@@ -35,9 +42,8 @@ def contact_sheet(paths, cols: int = 8, cell: int = 64, pad: int = 8,
     for i, path in enumerate(paths):
         img = Image.open(path).convert("RGBA")
         img = img.resize((cell, cell), Image.NEAREST)
-        sheet.alpha_composite(
-            img, (pad + (i % cols) * (cell + pad),
-                  pad + (i // cols) * (cell + pad)))
+        _alpha_paste(sheet, img, (pad + (i % cols) * (cell + pad),
+                                  pad + (i // cols) * (cell + pad)))
     return sheet, [p.name for p in paths]
 
 
@@ -61,7 +67,7 @@ def _paste_quad(canvas, tex, tl, tr, bl, br):
         (maxx - minx, maxy - miny), Image.AFFINE,
         (a, b, a * minx + b * miny + c, d, e, d * minx + e * miny + f),
         Image.NEAREST)
-    canvas.alpha_composite(mapped, (minx, miny))
+    _alpha_paste(canvas, mapped, (minx, miny))
 
 
 def iso_cube(tex, scale: int = 10, margin: int = 8):

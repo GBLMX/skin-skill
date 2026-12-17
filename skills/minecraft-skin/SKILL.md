@@ -26,7 +26,7 @@ mc-skin overlay skin.png --part body --overlay scratches --seed 3
 mc-skin recipe recipe.json -o skin.png
 mc-skin template knight -o knight.png
 mc-skin harmonize skin.png --reference cape.png   # 皮肤配色并入参考图色系
-mc-skin render skin.png --outdir previews
+mc-skin render skin.png --outdir previews   # flat/iso/3D + 8 视角 turnaround.png + views.json
 mc-skin gamedata spec sculk_sensor                # 贴图该按什么事实画
 mc-skin texture sculk_sensor --color 42,77,74 -o out --scale 8   # 方块三面
 mc-skin texture echo_shard --color '#29dfeb' --shape shard       # 物品图标
@@ -35,13 +35,14 @@ mc-skin texture --family sculk --color 42,77,74 --pack sculk.zip  # 直接产出
 ```
 
 ```python
-from skinlib import Skin, apply_shading, apply_material, render_3d
+from skinlib import Skin, apply_shading, apply_material, render_3d, save_turnaround
 
 s = Skin(size=64, model="steve")          # or "alex"
 apply_shading(s, "head", (240, 190, 150, 255), "base", style="combined")
 apply_material(s, "body", "leather")
 s.save("skin.png")
 render_3d(s, pose="walking").save("preview.png")
+save_turnaround(s, "previews")             # 8 视角 turnaround.png + views.json（split=True 写 views/*.png）
 
 from skinlib import block, build_pack, icon, Texture  # 非皮肤贴图，同一套原语
 block((42, 77, 74, 255), noise=4).save_faces("out", "sculk")        # top/side/bottom
@@ -52,6 +53,12 @@ build_pack("sculk.zip", blocks={"sculk": block((42, 77, 74, 255))},
 # 看/筛：接触表（批量）+ 等轴测立方体（明度关系），零依赖
 # python examples/texture_preview.py --name sculk_sensor --color 42,77,74
 ```
+
+**3D 预览 / agent 核对**：`save_turnaround(s, "previews")` 写出固定 8 视角接触表
+`turnaround.png` 与 `views.json`。manifest 含每个视角的 `yaw`/`pitch`、`bbox`、
+`clipped`、`opaque_pixels`、`drawn_faces`（通过剔除且非空的面）、`pixels_sha256`，
+以及 base/overlay 各层非透明像素数；无视觉时以 manifest 数值为准。`split=True`
+额外写出 `views/<name>.png` 单视角切片。`drawn_faces` 不扣除部件间遮挡。
 
 配色统一（先量再改；`retheme` 保明暗层次、`palette` 精确贴参考色号）：
 

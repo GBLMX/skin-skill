@@ -14,6 +14,38 @@ from PIL import Image
 from .model import Color
 
 
+def image_color_counts(img: Image.Image,
+                       mask: Optional[Image.Image] = None,
+                       alpha_min: int = 128) -> Counter:
+    """Count RGB colors of pixels whose alpha is at least ``alpha_min``.
+
+    The alpha cutoff is inclusive (``a >= alpha_min``), and the count key is
+    the RGB triple (alpha is not part of the key). ``mask`` -- an "L" image the
+    same size as ``img`` -- restricts sampling to pixels whose mask value is
+    greater than 127, matching :func:`palette_of_image`. Returns a ``Counter``
+    mapping ``(r, g, b)`` to pixel counts; no qualifying pixels yields an empty
+    counter.
+    """
+    rgba = img if img.mode == "RGBA" else img.convert("RGBA")
+    if mask is not None and mask.size != rgba.size:
+        raise ValueError(f"mask {mask.size} does not match image {rgba.size}")
+
+    px = rgba.load()
+    mk = None
+    if mask is not None:
+        mask_l = mask if mask.mode == "L" else mask.convert("L")
+        mk = mask_l.load()
+    counts: Counter = Counter()
+    for y in range(rgba.height):
+        for x in range(rgba.width):
+            if mk is not None and mk[x, y] <= 127:
+                continue
+            r, g, b, a = px[x, y]
+            if a >= alpha_min:
+                counts[(r, g, b)] += 1
+    return counts
+
+
 def palette_of_image(img: Image.Image, n: int = 8,
                      mask: Optional[Image.Image] = None,
                      quantize: bool = True) -> List[Color]:
@@ -29,20 +61,8 @@ def palette_of_image(img: Image.Image, n: int = 8,
     wants, since binning to 16 levels darkens every entry by up to 15 and a
     pixel-art reference has distinct colors already.
     """
-    rgba = img.convert("RGBA")
-    if mask is not None and mask.size != rgba.size:
-        raise ValueError(f"mask {mask.size} does not match image {rgba.size}")
-
-    px = rgba.load()
-    mk = mask.convert("L").load() if mask is not None else None
-    counts: Counter = Counter()
-    for y in range(rgba.height):
-        for x in range(rgba.width):
-            if mk is not None and mk[x, y] <= 127:
-                continue
-            r, g, b, a = px[x, y]
-            if a > 128:
-                counts[(r, g, b)] += 1
+    # Preserve the historical strict cutoff (alpha > 128), i.e. alpha >= 129.
+    counts = image_color_counts(img, mask, alpha_min=129)
     if not counts:
         return []
     if not quantize:

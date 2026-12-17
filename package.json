@@ -1,8 +1,8 @@
 {
   "name": "skin-skill",
-  "version": "3.5.0",
-  "description": "Minecraft player skin and texture generator (mc-skin Python library + pi skill adapter)",
-  "keywords": ["pi-package", "minecraft", "skin", "skill"],
+  "version": "3.6.0",
+  "description": "Minecraft material and skin development library + CLI (mc-skin): composable templates, color ramps, vanilla texture color sampling, resource packs",
+  "keywords": ["minecraft", "skin", "library", "template", "palette", "texture", "resource-pack", "cli"],
   "license": "MIT",
   "author": "GBLMX",
   "repository": {
