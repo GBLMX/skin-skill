@@ -6,9 +6,9 @@
 ## 当前状态（2026-12-18）
 
 - Phase 1–3 已实现，版本 `3.6.0`：颜色空间/ramp、局部模板与组合、本地原版贴图取色。
-- Phase 4 已完成库优先的 README 与元数据更新：`README.md`、`pyproject.toml`、`package.json`、`package-lock.json`、`skinlib.__version__` 同步为 `3.6.0`；ADR-0007..0010 状态更新为 Accepted。
-- 未完成：`skills/` 到顶层 `examples/` 与 `docs/reference/` 的机械迁移。`skills/minecraft-skin/` 目前保留为 legacy 参考文档与示例，未宣告迁移完成。
-- `mc-skin template` 目前支持按名称应用单个模板；`mc-skin template compose` 未实现（CLI 计划中的可选项）。
+- Phase 4 已完成：库优先的 README 与元数据；`skills/` references 迁移到 `docs/reference/`，SKILL 指南迁移到 `docs/agent-guide.md`，examples 已按要求删除。
+- `mc-skin template NAME --with TEMPLATE` 支持多个局部模板组合（字符串默认参数；自定义参数走 `compose_templates()` Python API）。
+- 测试基线补齐：`pyproject.toml` 配置 `pythonpath = ["src"]`，修复 `test_harmonize.py` 的嵌套 approx 断言，新增 GitHub Actions CI。
 
 ## 目标
 
@@ -67,14 +67,14 @@
 
 - README 以库/CLI 为主，补章节：模板组合、颜色/ramp、原版贴图颜色；
 - `pyproject.toml`、`package.json`、`package-lock.json`、`skinlib.__version__` 统一版本（提议 3.6.0）；
-- 顶层 `examples/` 与 `docs/reference/` 的机械迁移（保留素材许可说明），`skills/` 不再作为主入口；
-- CLI 薄封装：`mc-skin sample --texture`、可选 `mc-skin template compose`；
+- `skills/minecraft-skin/references/` → `docs/reference/`，`SKILL.md` → `docs/agent-guide.md`，`examples/` 已删除；`skills/` 不再存在；
+- CLI 薄封装：`mc-skin sample --texture`、`mc-skin template NAME --with TEMPLATE`；
 - 更新 ADR 索引状态；如实现中改变决策，新增 ADR 而非改写历史。
 
 ## 验证与验收
 
-- 阶段内先跑目标测试：`PYTHONPATH=src pytest -q tests/test_colors.py tests/test_sampling.py tests/test_templates.py ...`；
-- 每阶段结束跑 `PYTHONPATH=src pytest -q`，并记录既有失败（当前已知 `tests/test_harmonize.py` 的 `pytest.approx()` 嵌套 tuple 断言）——若该失败仍与本次改动无关，不混入修复；
+- 测试基线：`pyproject.toml` 配置 `pythonpath = ["src"]`，`tests/test_harmonize.py` 嵌套 approx 断言已修复，CI 运行 `pytest -q`；
+- 每阶段结束跑 `pytest -q`；
 - 公开 API 冒烟：从 `skinlib` 顶层导入所有新增符号，CLI 用临时目录运行一次；
 - 文档检查：ADR 相对链接有效、行号引用存在、`git diff --check` 通过、无新增缓存/意外文件。
 
@@ -83,4 +83,4 @@
 - 模板绘制跨 Alex/HD 的坐标一致性：统一使用逻辑 64px `Skin.pixel` 和 `region`，不直接写 `img.putpixel` 固定像素坐标；
 - 原生贴图路径/版本差异：只做显式布局适配，不静默猜测；block→多面纹理解析明确排除在 v1；
 - 色彩空间默认值：旧 API 保持 RGB；`ramp` 默认 Oklab；不做隐藏 `auto` 切换；
-- 素材迁移：移动 `skills/` 内容前检查内部相对链接、示例脚本路径和 `examples/README.md` 许可说明。
+- 文档迁移：references/agent guide 已迁入 `docs/`，原 `skills/` 与 examples 已删除；素材许可清单随删除清理。

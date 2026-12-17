@@ -34,8 +34,11 @@ has to be given explicitly.  Since 1.21.9 the number is split into
 from __future__ import annotations
 
 import json
+import os
+import re
 import shutil
 import tempfile
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Dict, Mapping, Tuple, Union
@@ -183,6 +186,30 @@ def _write_json(path: Path, data: Dict) -> None:
     path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
+_ASSET_NAME_RE = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def _validate_asset_name(kind: str, value: object) -> str:
+    if (
+        not isinstance(value, str)
+        or not value
+        or value in (".", "..")
+        or not _ASSET_NAME_RE.fullmatch(value)
+    ):
+        raise ValueError(
+            f"invalid {kind} name {value!r}; names may contain only letters, "
+            "digits, '.', '_' and '-' (no path separators or traversal)"
+        )
+    return value
+
+
+def _remove_path(path: Path) -> None:
+    if path.is_dir() and not path.is_symlink():
+        shutil.rmtree(path, ignore_errors=True)
+    else:
+        path.unlink(missing_ok=True)
+
+
 def build_pack(target: Union[str, Path], blocks: Mapping[str, Texture] = None,
                items: Mapping[str, Texture] = None, *,
                namespace: str = "minecraft", version: str = None,
@@ -194,8 +221,11 @@ def build_pack(target: Union[str, Path], blocks: Mapping[str, Texture] = None,
     selects ``pack_format`` from the table; ``format`` overrides it for a
     version the table does not know.  Returns the path written.
 
-    Raises ``ValueError`` -- before writing anything -- when a texture's face
-    set cannot be modelled, so a failed call leaves no half-written pack.
+    Raises ``ValueError`` before writing anything when a texture's face set or
+    an asset name cannot be represented.  The pack is built in a sibling
+    staging directory and published only after every file is written; an
+    existing target is replaced only on success (stale files are removed),
+    and a failed build leaves the previous target untouched.
     """
     blocks = dict(blocks or ())
     items = dict(items or ())
@@ -203,6 +233,11 @@ def build_pack(target: Union[str, Path], blocks: Mapping[str, Texture] = None,
         raise ValueError("a pack needs at least one block or item texture")
     if version is None and format is None:
         raise ValueError("pass version= (to look the format up) or format=")
+    _validate_asset_name("namespace", namespace)
+    for name in blocks:
+        _validate_asset_name("block", name)
+    for name in items:
+        _validate_asset_name("item", name)
     meta = pack_meta(version or "", format, description)
 
     # Check every face set before writing anything: a bad input must not leave
@@ -216,25 +251,53 @@ def build_pack(target: Union[str, Path], blocks: Mapping[str, Texture] = None,
 
     target = Path(target)
     zipping = target.suffix.lower() == ".zip"
-    root = Path(tempfile.mkdtemp(prefix="skinlib-pack-")) if zipping else target
+    parent = target.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".{target.name}-staging-", dir=parent))
+    backup = None
+    temp_zip = None
     try:
-        _write_json(root / "pack.mcmeta", meta)
-        _write_textures(root, namespace, blocks, items)
+        _write_json(staging / "pack.mcmeta", meta)
+        _write_textures(staging, namespace, blocks, items)
         for name, model in block_models.items():
-            _write_json(root / "assets" / namespace / "models" / "block"
+            _write_json(staging / "assets" / namespace / "models" / "block"
                         / f"{name}.json", model)
-            _write_json(root / "assets" / namespace / "blockstates"
+            _write_json(staging / "assets" / namespace / "blockstates"
                         / f"{name}.json", _blockstate(namespace, name))
         for name in items:
-            _write_json(root / "assets" / namespace / "models" / "item"
+            _write_json(staging / "assets" / namespace / "models" / "item"
                         / f"{name}.json", _item_model(namespace, name))
         if zipping:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as zf:
-                for path in sorted(root.rglob("*")):
+            fd, temp_name = tempfile.mkstemp(
+                prefix=f".{target.name}-", suffix=".zip", dir=parent)
+            os.close(fd)
+            temp_zip = Path(temp_name)
+            with zipfile.ZipFile(temp_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+                for path in sorted(staging.rglob("*")):
                     if path.is_file():
-                        zf.write(path, path.relative_to(root).as_posix())
+                        zf.write(path, path.relative_to(staging).as_posix())
+            os.replace(temp_zip, target)
+            temp_zip = None
+        else:
+            if target.exists() or target.is_symlink():
+                backup = parent / f".{target.name}-backup-{uuid.uuid4().hex}"
+                os.replace(target, backup)
+            try:
+                os.replace(staging, target)
+            except BaseException:
+                if backup is not None:
+                    try:
+                        os.replace(backup, target)
+                    except OSError:
+                        pass
+                    else:
+                        backup = None
+                raise
+            if backup is not None:
+                _remove_path(backup)
+                backup = None
     finally:
-        if zipping:
-            shutil.rmtree(root, ignore_errors=True)
+        shutil.rmtree(staging, ignore_errors=True)
+        if temp_zip is not None:
+            temp_zip.unlink(missing_ok=True)
     return target

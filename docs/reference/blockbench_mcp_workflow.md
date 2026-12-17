@@ -116,9 +116,9 @@ Formats.skin           // the "Minecraft 皮肤" format object
 
 ## Real example
 
-`examples/necromancer.py` (in this skill) — necromancer v3 skin with four
-optimization passes (readable dark-purple palette, artistic shading,
-necromancer theme details: skull emblem / runes / bone armor, hood+white-hair
-fusion). Full project archive (v1→v3 history, `.bbmodel`) at
-`E:\mc-skins\necromancer\README.md`. Loaded into Blockbench via the Phase-3
-steps and saved to `E:\mc-skins\necromancer\model.bbmodel`.
+The necromancer v3 skin is an external reference project (not bundled in this
+repository): readable dark-purple palette, artistic shading, and necromancer
+details (skull emblem / runes / bone armor, hood + white-hair fusion). Its
+full project archive (v1→v3 history, `.bbmodel`) is kept outside the repo at
+`E:\mc-skins\necromancer\README.md`. It can be loaded into Blockbench via the
+Phase-3 steps and saved to `E:\mc-skins\necromancer\model.bbmodel`.

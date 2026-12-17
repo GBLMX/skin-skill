@@ -40,7 +40,7 @@ from .patterns import apply_pattern, PATTERNS
 from .sampling import sample_palette
 from .render import save_previews, render_3d
 from .templates import (
-    build_template, TEMPLATES, SKIN_TEMPLATES, apply_template,
+    build_template, TEMPLATES, SKIN_TEMPLATES, apply_template, compose_templates,
 )
 from .vanilla import extract_texture_colors
 from .palette import all_palettes
@@ -137,8 +137,13 @@ def _cmd_pattern(a):
 
 
 def _cmd_template(a):
+    extra = a.with_templates or []
     if a.name in TEMPLATES:
         s = build_template(a.name)
+        if extra:
+            s = compose_templates(extra, base=s)
+    elif extra:
+        s = compose_templates([a.name] + extra, model=a.model, size=a.size)
     else:
         s = Skin(size=a.size, model=a.model)
         apply_template(s, a.name)
@@ -596,6 +601,9 @@ def build_parser():
     t.add_argument("-o", "--output", default="skin.png")
     t.add_argument("--size", type=int, choices=(64, 128), default=64)
     t.add_argument("--model", choices=("steve", "alex"), default="steve")
+    t.add_argument("--with", dest="with_templates", action="append", default=[],
+                   choices=sorted(SKIN_TEMPLATES), metavar="TEMPLATE",
+                   help="compose an additional partial template (repeatable)")
     t.set_defaults(func=_cmd_template)
 
     dec = sub.add_parser("decorate"); dec.add_argument("input")

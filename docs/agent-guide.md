@@ -1,14 +1,8 @@
----
-name: minecraft-skin
-description: "创建、编辑、渲染 Minecraft 玩家皮肤与通用材质（方块面/物品图标/披风/盔甲层等非皮肤贴图）+ 皮肤设计经验手册。含 mc-skin 库的 CLI/API 适配、可选的 minecraft-data 原版数据接入（风格族/主题/原版配色/皮肤格式对齐/贴图事实 texture_spec）、参考配色统一（把皮肤并到披风/logo 的色系并量出 ΔE），以及沉淀的可复用设计技法（分层/环绕/配色纪律/光影三原则/骷髅脸/非对称/挖洞/HD 工作流/通用材质约定）与材质看/筛手法（接触表批量筛选、等轴测立方体预览、何时才该上外部渲染器）、按风格族批量生成与打包成可加载资源包（`build_pack` / `mc-skin texture --family … --pack`）。当用户想编程生成或自定义皮肤、想生成方块/物品贴图 PNG、想让贴图直接进游戏（资源包）、想批量筛选已生成的材质，需要皮肤美学/技法指导，或要让生成结果与原版风格/配色对齐、或要与参考图统一配色时使用。"
-type: tool
----
+# Minecraft Skin / Material Guide
 
-# Minecraft Skin — 皮肤与通用材质生成 + 设计经验
-
-本 skill 是 **`mc-skin` Python 库**的适配层 + 皮肤设计经验手册。画布不限于玩家皮肤：
-方块面、物品图标、披风、盔甲层都走**同一套绘制原语**（见「通用材质生成」一节）。
-库是独立 PyPI 包（不绑定 pi）——先安装：
+本指南记录 `mc-skin` Python 库的设计经验与常见用法，不属于安装或运行依赖。
+画布不限于玩家皮肤：方块面、物品图标、披风、盔甲层都走**同一套绘制原语**（见「通用材质生成」一节）。
+库是独立 PyPI 包——先安装：
 
 ```bash
 pip install mc-skin
@@ -50,8 +44,7 @@ icon((41, 223, 235, 255), shape="shard", glow=True).save_faces("out", "echo_shar
 build_pack("sculk.zip", blocks={"sculk": block((42, 77, 74, 255))},
            version="1.21.6")                                        # 贴图 → 可加载资源包
 
-# 看/筛：接触表（批量）+ 等轴测立方体（明度关系），零依赖
-# python examples/texture_preview.py --name sculk_sensor --color 42,77,74
+# 看/筛：接触表 + 等轴测立方体（算法与说明见 docs/reference/texture_preview.md）
 ```
 
 **3D 预览 / agent 核对**：`save_turnaround(s, "previews")` 写出固定 8 视角接触表
@@ -142,11 +135,11 @@ from_spec(spec, color, style="mottled", noise=8)   # 已拿到 spec 时直接画
   1.21.6→63），快照版本必须显式传 `format=`
 
 完整约定与坑（面集必须跟着画布走、自发光不等于径向加亮、tint 灰度要在 glow 之前）→
-`references/techniques.md` §18。
+`docs/reference/techniques.md` §18。
 
 **看/筛**：批量筛用接触表（几十张一屏），判「像不像立方体」用等轴测立方体（自检不变量：
-上色像素必须恰好 = 3×面宽²）。命令、代码与坑 → `references/texture_preview.md`，
-可跑示例 `examples/texture_preview.py`。只有要「像游戏里一样」时才上外部渲染器
+上色像素必须恰好 = 3×面宽²）。命令、代码与坑 → `docs/reference/texture_preview.md`
+（示例脚本与样图不再随库分发）。只有要「像游戏里一样」时才上外部渲染器
 （唯一推荐 `block-model-renderer`：吃任意模型 JSON + 自带贴图），**别把 Node 引进 Python 包**。
 
 ## 皮肤美学参考（风格基因）
@@ -193,19 +186,16 @@ from_spec(spec, color, style="mottled", noise=8)   # 已拿到 spec 时直接画
   `color_difference()` 给出统一前后的 ΔE —— 先量再改，别凭肉眼猜
 - **版权边界**：只沉淀通用手法，不沉淀特定皮肤/团队的配色+造型；参考图学手法不照抄
 
-完整心法、代码模板、常见坑 → `references/techniques.md`。
+完整心法、代码模板、常见坑 → `docs/reference/techniques.md`。
 
 **参考图源**：Noob / Herobrine 等标准 64×64 皮肤可在
 [The Skindex](https://www.minecraftskins.com/) 或 [NameMC](https://namemc.com/)
-搜索下载，用作算法训练与风格参考素材。本 skill 的 `examples/` 已内置
-`reference_noob.png` / `reference_herobrine.png` / `reference_medieval_knight.png`
-（由模板生成）。
+搜索下载，用作算法训练与风格参考素材。
 
 The full API lives in the library's `skinlib/__init__.py` and README; run
-`mc-skin --help` for the CLI. See `references/skin_layout.md` for the UV
-coordinate map, `references/techniques.md` for the design playbook（分层/环绕/
+`mc-skin --help` for the CLI. See `docs/reference/skin_layout.md` for the UV
+coordinate map, `docs/reference/techniques.md` for the design playbook（分层/环绕/
 配色/光影/骷髅/非对称/挖洞/HD 工作流/配色测量/服装提亮/§18 通用材质生成）,
-`references/texture_preview.md` for screening generated textures（接触表/等轴测立方体/
-该不该上外部渲染器）, and `references/blockbench_mcp_workflow.md` for driving
-Blockbench via MCP. `examples/harmonize_reference.py` and
-`examples/texture_preview.py` are runnable demos（先量再统一配色 / 看与筛材质）。
+`docs/reference/texture_preview.md` for screening generated textures（接触表/等轴测立方体/
+该不该上外部渲染器）, and `docs/reference/blockbench_mcp_workflow.md` for driving
+Blockbench via MCP.

@@ -62,19 +62,13 @@ def _paste_quad(canvas, tex, tl, tr, bl, br):
     _alpha_paste(canvas, mapped, (mnx, mny))  # 复用上面的 helper
 ```
 
-完整可跑版本(含坐标摆放、两侧明暗、自检输出):`examples/texture_preview.py`
-
-```bash
-python examples/texture_preview.py --color 42,77,74              # 自造方块
-python examples/texture_preview.py --name sculk_sensor --color 42,77,74
-python examples/texture_preview.py --input out/*.png -o previews # 只拼接触表
-```
+完整算法见上面的代码片段（`_alpha_paste` 与坐标摆放）；示例脚本与样图不再随库分发。
 
 **自检不变量**:立方体上色像素数必须**恰好等于 3×面宽²** —— 多了说明面叠了,少了说明有缝。
 实测(16px 面 ×10 放大 → 面宽 160):**76 800 = 3×160×160** ✓,
 且顶面中心取到 top 贴图的原始像素、西面 = side×0.72、东面 = side×1.0 ✓。
-库里的 `render._paste_affine` 是同一套数学(皮肤 3D 在用),但它是私有的 —— 示例自带一份,
-这样示例不碰私有 API。`--input` 模式更是纯 Pillow(不导入 `skinlib`),任何版本、乃至没装库时都能跑。
+库里的 `render._paste_affine` 是同一套数学(皮肤 3D 在用),但它是私有的 —— 本文档保留一份实现,
+不碰私有 API。纯 Pillow 的接触表/立方体逻辑不导入 `skinlib`,任何环境都能运行。
 
 ## 3. 只有要「像游戏里一样」时,才上外部渲染器
 

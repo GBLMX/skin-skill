@@ -204,3 +204,51 @@ def test_recipe_texture_named_source():
         {"op": "texture", "name": "sculk_sensor", "color": "#2a4d4a",
          "noise": 4, "seed": 1}]})
     assert isinstance(t, Texture)
+
+
+@pytest.mark.parametrize("recipe", [
+    {"steps": [
+        {"op": "shading", "part": "body", "color": "#78141a",
+         "style": "combined", "noise": True, "noise_var": 12, "seed": 7},
+    ]},
+    {"steps": [
+        {"op": "material", "part": "body", "material": "cloth", "seed": 7},
+    ]},
+])
+def test_recipe_codegen_matches_executor_for_shading_and_material(recipe):
+    expected = generate_from_recipe(recipe)
+    ns = {}
+    exec(recipe_to_python(recipe), ns)
+    assert ns["s"].img.tobytes() == expected.img.tobytes()
+
+
+def test_recipe_skin_output_dir_rejected_before_writing(tmp_path):
+    output = tmp_path / "skin.png"
+    outdir = tmp_path / "tex"
+    recipe = {
+        "steps": [{"op": "paint", "part": "body", "color": "#336699"}],
+        "output": str(output),
+        "output_dir": str(outdir),
+    }
+    with pytest.raises(ValueError, match="needs a texture recipe"):
+        generate_from_recipe(recipe)
+    assert not output.exists()
+    with pytest.raises(ValueError, match="needs a texture recipe"):
+        recipe_to_python(recipe)
+
+
+def test_recipe_missing_op_rejected_consistently():
+    recipe = {"steps": [{"part": "body"}]}
+    with pytest.raises(ValueError, match="unknown op"):
+        generate_from_recipe(recipe)
+    with pytest.raises(ValueError, match="unknown op"):
+        recipe_to_python(recipe)
+
+
+def test_recipe_codegen_rejects_skin_only_op_on_texture():
+    recipe = {"steps": [
+        {"op": "texture", "color": "#405060"},
+        {"op": "face"},
+    ]}
+    with pytest.raises(ValueError, match="needs a skin canvas"):
+        recipe_to_python(recipe)

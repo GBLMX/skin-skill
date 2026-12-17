@@ -39,6 +39,7 @@ mc-skin shading skin.png --part body --color 120,20,25 --style combined --noise
 mc-skin material skin.png --part body --material leather
 mc-skin template knight -o knight.png
 mc-skin template hair_long -o hair.png --size 128 --model alex
+mc-skin template hair_long --with outfit_robe --with accessory_belt -o composed.png
 mc-skin harmonize skin.png --reference cape.png
 mc-skin render skin.png --outdir previews
 mc-skin pose skin.png --pose walking
@@ -225,8 +226,8 @@ combined = compose_templates(
 
 Snapshot templates raise `ValueError` on a size/model mismatch. Whole-character
 presets (`knight`, `villager`, ...) remain available through `TEMPLATES` and
-`build_template()`. CLI:
-`mc-skin template hair_long -o hair.png --size 128 --model alex`.
+`build_template()`. CLI supports composition with repeatable `--with`:
+`mc-skin template hair_long --with outfit_robe --with accessory_belt -o composed.png`.
 
 ### Generic textures
 
@@ -537,9 +538,9 @@ CLI: `mc-skin harmonize skin.png --reference cape.png` (plus `--mode`,
 - **Loading**: legacy 64×32 auto-converts to 64×64; Mojang matte (solid-color
   transparency keyed on the top-left pixel) is auto-stripped on load
 
-See the full public API in `skinlib/__init__.py`; complete runnable character
-scripts live under `skills/minecraft-skin/examples/` (legacy reference
-material, not required at runtime).
+See the full public API in `skinlib/__init__.py`; reference guides live under
+`docs/reference/` and `docs/agent-guide.md`. Example scripts and sample images
+are not bundled with the package.
 
 ## License
 

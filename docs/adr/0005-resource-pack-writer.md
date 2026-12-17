@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 日期：2026-12-18
-- 实现状态：部分。模型/面集预校验已实现；写入阶段原子性与旧文件清理未实现。
+- 实现状态：已实现（3.6.0）。预校验、暂存目录原子发布、既有目录替换清理、zip 原子替换与资源名校验均已落地。
 
 ## Context
 
@@ -18,19 +18,17 @@
    - `pack_format(version)` 只接受版本表覆盖的 Java 正式版；
    - 未知/快照版本必须显式传 `format=`，否则报错；
    - 版本 ≥ 1.21.9 写 `min_format`/`max_format`，更早版本或无法解析的版本写遗留 `pack_format`。
-4. **失败不留半成品**：校验失败不得产生任何输出；写入阶段失败也不应留下一个看起来可加载的包。当前只保证了校验阶段，目录目标直接写入且不清理重建目录中的旧文件，zip 目标直接覆盖写出；写入原子性与旧文件清理是待补项。
-5. **文件名边界**：`blocks`/`items` 的 `name` 直接拼到 `assets/<namespace>/...` 路径；调用者需传合法资源名，当前不对 `..`/分隔符做路径安全校验（待补项）。
+4. **失败不留半成品**：校验失败不得产生任何输出；所有文件先构建在同级 staging 目录中，完成后用 `os.replace` 原子发布。目录目标会替换旧目录（清除旧文件），zip 目标先写临时 zip 再替换；写入失败清理 staging 并保留原有 target。
+5. **文件名边界**：`namespace`、`blocks`/`items` 的 `name` 必须匹配 `[A-Za-z0-9_.-]+`，拒绝空名、`.`/`..`、路径分隔符、冒号和 NUL，避免拼出 `assets/<namespace>/...` 时发生路径穿越。
 
 ## Consequences
 
 - 正常生成流程只需提供 `Texture` 映射即可得到可加载资源包；`tests/test_pack.py` 的“每个纹理引用都能解析”测试保护模型/贴图路径一致。
 - 快照/模组版本不会误用近似 pack format，必须显式给出 `format`。
-- 在原子写入实现前，失败的写盘操作（磁盘错误、中断）或对既有目录重复打包可能留下残留文件；不应在脚本中把失败的 `build_pack` 目录当可用包。
+- 写盘失败不会覆盖或清理原有 target；构建临时目录和临时 zip 在 `finally` 中清理。目录发布采用同级重命名，跨文件系统移动到 target 所在父目录的场景由调用者自行保证。
 - 不支持自定义方块模型形状；需要复杂模型时应使用专门的包生成器或手写模型 JSON。
 
 ## 实现位置
 
-- `src/skinlib/pack.py:95-130` — `pack_format` / `pack_meta`
-- `src/skinlib/pack.py:136-166` — 模型与 blockstate 构造
-- `src/skinlib/pack.py:186-240` — `build_pack`
-- `tests/test_pack.py` — 布局、namespace、拒绝未知形态、引用可解析测试
+- `src/skinlib/pack.py` — `pack_format` / `pack_meta` / 模型与 blockstate / `build_pack`
+- `tests/test_pack.py` — 布局、namespace、拒绝未知形态、引用可解析、名称校验、旧目录替换与失败保留测试

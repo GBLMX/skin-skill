@@ -2,7 +2,7 @@
 
 - 状态：Accepted
 - 日期：2026-12-18
-- 实现状态：已实现（3.6.0）：README 与元数据已切换为库/CLI 优先；`skills/` 保留为 legacy 参考文档（未迁移）
+- 实现状态：已实现（3.6.0）：README/元数据已库优先；references 迁移到 `docs/reference/`，agent guide 迁移到 `docs/agent-guide.md`，`skills/` 与 examples 已删除。
 
 ## Context
 
@@ -28,7 +28,7 @@
    - `gamedata.py`：版本化注册表/格式事实（不承担贴图读取与颜色决策）；
    - `shading.py`、`patterns.py`、`materials.py`、`decoration.py`、`features.py` 仍是绘制原语，模板调用它们而不是复制实现；
    - CLI 是公开 API 的薄封装，不承载库语义。
-5. **文档与示例重组**：库文档放在 `docs/`，可运行示例放在顶层 `examples/` 或保留可发现的参考路径；现有 `skills/minecraft-skin/references` 和 `examples` 在独立机械迁移中移动并修正链接/许可说明，不删除素材来源和许可信息，不要求运行时依赖 `skills/`。
+5. **文档与示例重组**：库文档放在 `docs/`；references 迁移到 `docs/reference/`，SKILL 指南迁移到 `docs/agent-guide.md`；示例脚本/样图按用户要求从仓库删除，不随库分发，不要求运行时依赖 `skills/`。
 6. **版本元数据统一**：`pyproject.toml`、`skinlib.__version__`、`package.json`、`package-lock.json` 在实施阶段同步；当前 `package-lock.json` 的陈旧版本需要校正。
 
 ## Non-goals
@@ -41,8 +41,8 @@
 ## Consequences
 
 - 新用户从 `pip install mc-skin`、Python API 和 CLI 文档进入，不再需要理解 skill 目录。
-- 现有 skill 参考文档仍可作为设计与 agent 指南保留，但不再是安装/运行前提。
-- 文档迁移需要同步修复相对链接；`skills/minecraft-skin/examples/README.md` 中的素材许可声明必须随示例移动保留。
+- 迁移后的设计参考与 agent guide 保留在 `docs/`，不再是安装/运行前提。
+- 参考文档迁移后修复了相对链接；原 `skills/minecraft-skin/examples/` 及其素材许可清单已按用户要求删除，不再随仓库分发。
 - 所有新增能力需同步更新 README、公开导出和测试，避免“库有功能但只有 skill 文档提到”。
 
 ## 实施计划

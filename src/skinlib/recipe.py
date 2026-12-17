@@ -74,6 +74,16 @@ def _maybe_col(v: Any):
     return _col(v) if v is not None else None
 
 
+_SKIN_ONLY_OPS = ("decorate", "face", "hair", "band")
+
+
+def _skin_op_error(op: str, canvas_kind: str) -> ValueError:
+    return ValueError(
+        f"op {op!r} needs a skin canvas, but this recipe is painting a "
+        f"{canvas_kind}; texture recipes can use shading, material, pattern, "
+        f"overlay, outline, pixel and paint")
+
+
 def _require_skin(canvas: Any, op: str) -> None:
     """Skin-only ops have to fail loudly on a texture canvas.
 
@@ -81,10 +91,7 @@ def _require_skin(canvas: Any, op: str) -> None:
     of a block sheet instead of raising.
     """
     if not isinstance(canvas, Skin):
-        raise ValueError(
-            f"op {op!r} needs a skin canvas, but this recipe is painting a "
-            f"{type(canvas).__name__}; texture recipes can use shading, "
-            f"material, pattern, overlay, outline, pixel and paint")
+        raise _skin_op_error(op, type(canvas).__name__)
 
 
 # ---------------------------------------------------------------------------
@@ -280,13 +287,13 @@ def generate_from_recipe(recipe, output: str = None) -> Union[Skin, Texture]:
         canvas = OPS[op](canvas, step)
 
     out = output or recipe.get("output")
+    outdir = recipe.get("output_dir")
+    if outdir and not isinstance(canvas, Texture):
+        raise ValueError("output_dir writes one PNG per face, so it needs a "
+                         "texture recipe; a skin saves to a single 'output'")
     if out:
         canvas.save(out)
-    outdir = recipe.get("output_dir")
     if outdir:
-        if not isinstance(canvas, Texture):
-            raise ValueError("output_dir writes one PNG per face, so it needs a "
-                             "texture recipe; a skin saves to a single 'output'")
         canvas.save_faces(outdir, recipe.get("prefix")
                           or (source or {}).get("name") or "texture")
     return canvas
@@ -302,13 +309,16 @@ def _crepr(v: Any) -> str:
 def _emit_shading(p: dict) -> str:
     return (f'apply_shading(s, {p["part"]!r}, {_crepr(p["color"])}, '
             f'{p.get("layer", "base")!r}, style={p.get("style", "combined")!r}, '
-            f'noise={p.get("noise", False)!r}, seed={p.get("seed", 0)!r})')
+            f'noise={p.get("noise", False)!r}, '
+            f'noise_var={p.get("noise_var", 6)!r}, '
+            f'seed={p.get("seed", 0)!r})')
 
 
 def _emit_material(p: dict) -> str:
     color = f', color={_crepr(p["color"])}' if p.get("color") else ""
     return (f'apply_material(s, {p["part"]!r}, {p["material"]!r}'
-            f'{color}, layer={p.get("layer", "base")!r})')
+            f'{color}, layer={p.get("layer", "base")!r}, '
+            f'seed={p.get("seed")!r})')
 
 
 def _emit_pattern(p: dict) -> str:
@@ -417,7 +427,7 @@ _EMITTERS: Dict[str, Callable[[dict], str]] = {
 
 
 def _emit(step: dict) -> str:
-    op = step["op"]
+    op = step.get("op")
     emitter = _EMITTERS.get(op)
     if emitter is None:
         raise ValueError(f"unknown op {op!r}; choices: {sorted(_EMITTERS)}")
@@ -434,7 +444,13 @@ def recipe_to_python(recipe) -> str:
     source = steps[0] if steps and steps[0].get("op") == "texture" else None
     if source is not None:
         steps = steps[1:]
-
+        for step in steps:
+            op = step.get("op")
+            if op in _SKIN_ONLY_OPS:
+                raise _skin_op_error(op, "Texture")
+    if recipe.get("output_dir") and source is None:
+        raise ValueError("output_dir writes one PNG per face, so it needs a "
+                         "texture recipe; a skin saves to a single 'output'")
     lines = []
     if source is not None:
         lines.append("from skinlib import (block, generate, icon, apply_shading,")

@@ -94,8 +94,9 @@ def test_reference_colors_are_used_exactly_not_binned():
 def test_strength_zero_is_a_no_op_and_one_goes_all_the_way():
     target, ref = _img(RAMP), _img(DARK_TEAL)
     untouched = harmonize(target, ref, strength=0.0)
-    assert [p[:3] for p in _pixels(untouched)] == pytest.approx(
-        [p[:3] for p in _pixels(target)], abs=1)
+    assert [p[:3] for p in _pixels(untouched)] == [
+        p[:3] for p in _pixels(target)
+    ]
     half = harmonize(target, ref, mode="palette", strength=0.5)
     full = harmonize(target, ref, mode="palette", strength=1.0)
     assert color_difference(half, ref) > color_difference(full, ref)

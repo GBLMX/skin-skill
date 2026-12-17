@@ -144,3 +144,62 @@ def test_build_pack_every_texture_ref_resolves(tmp_path):
             for ref in json.loads(zf.read(name)).get("textures", {}).values():
                 namespace, _, path = ref.partition(":")
                 assert f"assets/{namespace}/textures/{path}.png" in names, (name, ref)
+
+
+def test_build_pack_rejects_unsafe_asset_names(tmp_path):
+    out = tmp_path / "pack"
+    for bad in ("../evil", "/abs", "a/b", "a\\b", "a:b", "..", ""):
+        with pytest.raises(ValueError, match="invalid block name"):
+            build_pack(out, blocks={bad: block(SCULK)}, version="1.21.6")
+        assert not out.exists()
+    with pytest.raises(ValueError, match="invalid item name"):
+        build_pack(out, items={"../evil": icon(SCULK, shape="shard")},
+                   version="1.21.6")
+    with pytest.raises(ValueError, match="invalid namespace"):
+        build_pack(out, blocks={"ok": block(SCULK)}, namespace="../evil",
+                   version="1.21.6")
+    assert not out.exists()
+
+
+def test_build_pack_directory_replaces_stale_files(tmp_path):
+    out = tmp_path / "pack"
+    out.mkdir()
+    (out / "stale.txt").write_text("old", encoding="utf-8")
+    build_pack(out, blocks={"sculk": block(SCULK)}, version="1.21.6")
+    assert (out / "pack.mcmeta").exists()
+    assert not (out / "stale.txt").exists()
+    assert not list(tmp_path.glob(".pack-*"))
+
+
+def test_build_pack_failure_keeps_existing_directory(tmp_path, monkeypatch):
+    import skinlib.pack as pack_mod
+
+    out = tmp_path / "pack"
+    out.mkdir()
+    (out / "old.txt").write_text("keep", encoding="utf-8")
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(pack_mod, "_write_json", fail)
+    with pytest.raises(RuntimeError, match="disk full"):
+        build_pack(out, blocks={"sculk": block(SCULK)}, version="1.21.6")
+    assert (out / "old.txt").read_text(encoding="utf-8") == "keep"
+    assert not (out / "pack.mcmeta").exists()
+    assert not list(tmp_path.glob(".pack-*"))
+
+
+def test_build_pack_zip_failure_keeps_existing_archive(tmp_path, monkeypatch):
+    import skinlib.pack as pack_mod
+
+    out = tmp_path / "pack.zip"
+    out.write_bytes(b"old-archive")
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(pack_mod, "_write_json", fail)
+    with pytest.raises(RuntimeError, match="disk full"):
+        build_pack(out, blocks={"sculk": block(SCULK)}, version="1.21.6")
+    assert out.read_bytes() == b"old-archive"
+    assert not list(tmp_path.glob(".pack.zip-*"))
